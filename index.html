@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Toplu Beslenme Menü Planlayıcı</title>
+    <style>
+        :root {
+            --bg:#0b1020; --side:#0e1528; --panel:#131a2e;
+            --card:#1b2340; --line:#26305a; --text:#e8edf7;
+            --muted:#a0abc4; --blue:#38bdf8; --green:#22c55e;
+            --orange:#f59e0b; --purple:#a855f7; --red:#ef4444;
+            --fg:#0b1020; --ok:#14532d; --oktext:#86efac;
+            --warn:#78350f; --warntext:#fcd34d;
+        }
+        :root[data-theme="acik"] {
+            --bg:#f3f6fb; --side:#fff; --panel:#fff;
+            --card:#eef2fa; --line:#d6ddec; --text:#1a2238;
+            --muted:#5b6482; --blue:#0284c7; --green:#16a34a;
+            --orange:#ea580c; --purple:#7c3aed; --red:#dc2626;
+            --fg:#fff; --ok:#dcfce7; --oktext:#166534;
+            --warn:#fef3c7; --warntext:#92400e;
+        }
+        :root[data-theme="okyanus"] {
+            --bg:#04202e; --side:#062b3d; --panel:#0a3446;
+            --card:#0f4159; --line:#1a5a75; --text:#e6f7ff;
+            --muted:#8fc3d9; --blue:#67e8f9;
+        }
+        :root[data-theme="orman"] {
+            --bg:#0c1f15; --side:#10291c; --panel:#143323;
+            --card:#1a4029; --line:#25603d; --text:#e9f7ee;
+            --muted:#9ac7aa; --blue:#4ade80; --green:#86efac;
+        }
+        :root[data-theme="gunbatimi"] {
+            --bg:#1f1410; --side:#2a1b15; --panel:#33221b;
+            --card:#422c22; --line:#5c3d30; --text:#fbeee6;
+            --muted:#d1a993; --blue:#fb923c; --orange:#fbbf24;
+        }
+        * { box-sizing:border-box; }
+        body { margin:0; font-family:"Segoe UI",system-ui,sans-serif;
+            background:var(--bg); color:var(--text); min-height:100vh; }
+        button,input,select,textarea { font:inherit; }
+        button { cursor:pointer; }
+        button:disabled { opacity:.45; cursor:not-allowed; }
+        input,select,textarea {
+            background:var(--card); color:var(--text);
+            border:1px solid var(--line); border-radius:10px;
+            padding:10px 12px; width:100%; outline:none;
+        }
+        input:focus,select:focus,textarea:focus { border-color:var(--blue); }
+        textarea { resize:vertical; min-height:170px; font-family:Consolas,monospace; }
+        h1,h2,h3,p { margin:0; }
+        small,.muted { color:var(--muted); }
+        .muted { font-size:12px; }
+        .btn,.mini {
+            border:0; border-radius:11px; padding:10px 15px;
+            font-weight:700; background:var(--blue); color:var(--fg);
+        }
+        .btn:hover,.mini:hover { filter:brightness(1.12); }
+        .btn.green { background:var(--green); }
+        .btn.orange { background:var(--orange); }
+        .btn.red { background:var(--red); color:white; }
+        .btn.ghost,.mini {
+            background:var(--card); color:var(--text); border:1px solid var(--line);
+        }
+        .mini { padding:6px 10px; font-size:12px; }
+        .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+        #splash {
+            position:fixed; inset:0; z-index:100; display:grid; place-items:center;
+            background:linear-gradient(135deg,var(--bg),var(--panel));
+            text-align:center; padding:20px;
+        }
+        #splash.hide { display:none; }
+        #splash h1 { font-size:clamp(28px,5vw,48px); margin:15px 0 24px; }
+        .kicker { color:var(--blue); font-size:11px; letter-spacing:2px; font-weight:700; }
+        .loader { height:6px; background:var(--card); border-radius:10px;
+            width:280px; max-width:80vw; margin:20px auto; overflow:hidden; }
+        .loader i { display:block; height:100%; background:var(--green);
+            animation:load 1s forwards; }
+        @keyframes load { from { width:0; } to { width:100%; } }
+        .app { display:grid; grid-template-columns:235px minmax(0,1fr); min-height:100vh; }
+        .side { position:sticky; top:0; height:100vh; padding:22px 14px;
+            background:var(--side); border-right:1px solid var(--line);
+            display:flex; flex-direction:column; gap:20px; }
+        .logo b { display:block; margin-top:5px; font-size:20px; }
+        nav { display:grid; gap:6px; }
+        .nav { background:transparent; color:var(--muted); border:1px solid transparent;
+            text-align:left; padding:11px 14px; border-radius:10px; font-weight:600; }
+        .nav.active,.nav:hover { background:var(--card); color:var(--text); }
+        .nav.active { box-shadow:inset 3px 0 var(--blue); }
+        .side-foot { margin-top:auto; display:grid; gap:8px; }
+        .content { padding:24px 30px 60px; min-width:0; }
+        .top,.toolbar { display:flex; justify-content:space-between; align-items:center;
+            flex-wrap:wrap; gap:14px; margin-bottom:20px; }
+        .top h1 { font-size:27px; margin-top:5px; }
+        .top-right { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+        .field-inline { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+        .field-inline select { width:auto; max-width:230px; }
+        #kisiInput { width:85px; text-align:center; }
+        .badge { padding:6px 10px; border-radius:20px; font-size:12px; font-weight:700; }
+        .ok { background:var(--ok); color:var(--oktext); }
+        .warn { background:var(--warn); color:var(--warntext); }
+        .view { display:none; }
+        .view.active { display:block; }
+        .card,.day,.dish,.week-card {
+            background:var(--panel); border:1px solid var(--line);
+            border-radius:17px; padding:17px; min-width:0;
+        }
+        .card h3,.card h2 { margin-bottom:12px; }
+        .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:12px; margin-bottom:18px; }
+        .stat { background:var(--card); border:1px solid var(--line); border-left:4px solid var(--c);
+            border-radius:15px; padding:16px; }
+        .stat span { font-size:11px; color:var(--muted); font-weight:700; }
+        .stat b { display:block; font-size:25px; margin-top:6px; }
+        .grid2,.giris-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
+        .week-strip,.days,.dishes,.weeks,.grid-cards {
+            display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:12px;
+        }
+        .week-strip { grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); }
+        .week-mini { background:var(--card); color:var(--text); border:1px solid var(--line);
+            border-radius:12px; padding:12px; text-align:left; display:grid; gap:5px; }
+        .sabah { color:var(--orange); }
+        .aksam { color:var(--purple); }
+        .hint { background:var(--card); border-radius:12px; padding:12px;
+            color:var(--muted); font-size:13px; line-height:1.6; margin:12px 0; }
+        code { background:var(--card); color:var(--text); border-radius:5px; padding:2px 5px; }
+        .prev-row { display:grid; grid-template-columns:95px 1fr; gap:8px;
+            padding:9px 0; border-bottom:1px solid var(--line); font-size:13px; }
+        .prev-title { margin:18px 0 6px; color:var(--muted); font-size:11px; font-weight:700; }
+        .day,.dish,.week-card { display:grid; align-content:start; gap:10px; }
+        .day-head,.slot-head,.dish-top,.modal-head {
+            display:flex; align-items:center; justify-content:space-between; gap:8px;
+        }
+        .day-head h3 { flex:1; }
+        .slot { background:var(--card); border-radius:12px; padding:10px; display:grid; gap:8px; }
+        .slot-head { font-size:12px; font-weight:700; }
+        .chips { display:flex; flex-wrap:wrap; gap:6px; }
+        .chip { display:inline-flex; align-items:center; gap:6px; background:var(--panel);
+            border:1px solid var(--line); border-radius:20px; padding:5px 8px; font-size:12px; }
+        .chip button,.x { background:none; border:0; color:var(--muted); }
+        .chip button:hover,.x:hover { color:var(--red); }
+        .add { border:1px dashed var(--muted); border-radius:20px; background:none;
+            color:var(--text); padding:5px 10px; font-size:12px; }
+        .dish { border-left:4px solid var(--c); }
+        .dish h3 { font-size:15px; }
+        .dish ul { list-style:none; padding:0; margin:0; display:grid; gap:5px; }
+        .dish li { display:flex; justify-content:space-between; gap:8px; font-size:13px; color:var(--muted); }
+        .dish li b { color:var(--text); }
+        .tag { font-size:11px; color:var(--muted); background:var(--card);
+            border-radius:12px; padding:3px 8px; display:inline-block; }
+        .week-card.aktif { border-color:var(--green); }
+        .list-grid { display:grid; gap:15px; }
+        .tbl { overflow:auto; }
+        table { width:100%; border-collapse:collapse; min-width:390px; }
+        th,td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--line); font-size:13px; }
+        th { color:var(--blue); font-size:11px; }
+        .num { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+        .total { color:var(--green); font-weight:700; }
+        .note { color:var(--orange); font-size:12px; margin:8px 0; }
+        .empty { color:var(--muted); padding:18px; text-align:center; }
+        .overlay { position:fixed; inset:0; background:#05080fcc; z-index:50;
+            display:none; align-items:center; justify-content:center; padding:15px; }
+        .overlay.open { display:flex; }
+        .modal { width:min(560px,100%); max-height:90vh; overflow:auto;
+            background:var(--panel); border:1px solid var(--line); border-radius:18px;
+            padding:20px; display:grid; gap:12px; }
+        .modal-head h2 { font-size:19px; }
+        .x { font-size:22px; }
+        .field label { display:block; font-size:11px; color:var(--muted); font-weight:700; margin-bottom:6px; }
+        .pair { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+        .rows { display:grid; gap:7px; }
+        .ing-row { display:grid; grid-template-columns:minmax(80px,1fr) 75px 75px 32px; gap:6px; }
+        .ing-row input,.ing-row select { padding:8px 5px; min-width:0; }
+        .pick-list { display:grid; gap:6px; overflow:auto; max-height:48vh; }
+        .pick { background:var(--card); border:1px solid var(--line); color:var(--text);
+            padding:10px; border-radius:10px; text-align:left; }
+        .pick:hover { border-color:var(--blue); }
+        .tema-list { display:flex; flex-wrap:wrap; gap:7px; }
+        .tema-btn.on { border-color:var(--green); }
+        #toast { position:fixed; bottom:20px; left:50%; transform:translate(-50%,150%);
+            z-index:70; background:var(--card); border:1px solid var(--line);
+            padding:12px 18px; border-radius:12px; transition:transform .25s; max-width:90vw; }
+        #toast.show { transform:translate(-50%,0); }
+        @media(max-width:860px) {
+            .app { grid-template-columns:1fr; }
+            .side { position:fixed; top:auto; bottom:0; left:0; right:0; height:auto;
+                z-index:40; padding:6px 6px calc(6px + env(safe-area-inset-bottom));
+                border-top:1px solid var(--line); }
+            .logo,.side-foot { display:none; }
+            nav { display:flex; overflow:auto; gap:2px; }
+            .nav { flex:1 0 auto; text-align:center; font-size:12px; padding:9px; }
+            .content { padding:16px 14px 95px; }
+            .grid2,.giris-grid { grid-template-columns:1fr; }
+            #toast { bottom:80px; }
+        }
+        @media(max-width:480px) {
+            .pair { grid-template-columns:1fr; }
+            .prev-row { grid-template-columns:1fr; }
+            .ing-row { grid-template-columns:minmax(60px,1fr) 60px 60px 28px; }
+        }
+    </style>
+</head>
+<body>
+<div id="splash">
+    <div>
+        <div class="kicker">TOPLU BESLENME · PLANLAMA</div>
+        <h1>Menü Planlayıcı</h1>
+        <p class="muted">Haftalık menü, tarif ve malzeme yönetimi</p>
+        <div class="loader"><i></i></div>
+        <button class="btn" id="girisBtn">Uygulamaya Geç</button>
+    </div>
+</div>
+<div class="app">
+    <aside class="side">
+        <div class="logo"><small class="kicker">TOPLU BESLENME</small><b>Menü Planlayıcı</b></div>
+        <nav>
+            <button class="nav active" data-nav="ana">🏠 Ana</button>
+            <button class="nav" data-nav="hafta">🗓️ Haftalar</button>
+            <button class="nav" data-nav="giris">✍️ Giriş</button>
+            <button class="nav" data-nav="plan">📅 Plan</button>
+            <button class="nav" data-nav="katalog">🍲 Katalog</button>
+            <button class="nav" data-nav="liste">🛒 Liste</button>
+            <button class="nav" data-nav="veri">⚙️ Veri</button>
+        </nav>
+        <div class="side-foot">
+            <button class="btn green" data-act="kaydet">Kaydet</button>
+            <small id="sonKayit"></small>
+        </div>
+    </aside>
+    <main class="content">
+        <header class="top">
+            <div><div class="kicker">AKTİF HAFTA</div><h1 id="baslik">Ana</h1></div>
+            <div class="top-right">
+                <label class="field-inline">Hafta <select id="haftaSec"></select></label>
+                <label class="field-inline">Kişi <input id="kisiInput" type="text" inputmode="numeric"></label>
+                <span id="durumRozet" class="badge ok"></span>
+            </div>
+        </header>
+        <section class="view active" id="v-ana">
+            <div class="stats">
+                <div class="stat" style="--c:var(--blue)"><span>KİŞİ</span><b id="sKisi"></b></div>
+                <div class="stat" style="--c:var(--green)"><span>DOLU GÜN</span><b id="sGun"></b></div>
+                <div class="stat" style="--c:var(--orange)"><span>ÖĞÜN SERVİSİ</span><b id="sOgun"></b></div>
+                <div class="stat" style="--c:var(--purple)"><span>FARKLI YEMEK</span><b id="sCesit"></b></div>
+                <div class="stat" style="--c:var(--red)"><span>TOPLAM GRAMAJ</span><b id="sGram"></b></div>
+            </div>
+            <div class="grid2">
+                <div class="card"><h3>Haftanın Özeti</h3><div class="week-strip" id="haftaOzet"></div></div>
+                <div class="card"><h3>Hızlı İşlemler</h3><div class="actions">
+                    <button class="btn" data-nav="giris">Menü Girişi</button>
+                    <button class="btn" data-nav="plan">Planı Düzenle</button>
+                    <button class="btn orange" data-nav="liste">Alışveriş Listesi</button>
+                    <button class="btn green" data-act="kaydet">Kaydet</button>
+                </div></div>
+            </div>
+        </section>
+        <section class="view" id="v-hafta">
+            <div class="toolbar"><h2>Haftalık Menüler</h2>
+                <div class="actions">
+                    <button class="btn" data-act="yeniHafta">+ Yeni Hafta</button>
+                    <button class="btn orange" data-act="hazir">14–20 Aralık'ı Aç</button>
+                </div>
+            </div>
+            <div class="weeks" id="haftaListe"></div>
+        </section>
+        <section class="view" id="v-giris">
+            <div class="giris-grid">
+                <div class="card">
+                    <h2 class="sabah">☀️ Sabah Menüsü</h2>
+                    <div class="hint">Her satır bir gün. Yemekleri <code>;</code> ile ayır.
+                        Gün adı yazmazsan sırayla Pazartesi'den başlar.<br>
+                        <code>Sade Omlet;Patates Salatası:150;Beyaz Peynir:40</code><br>
+                        Gram yazılmazsa katalogdaki varsayılan kullanılır.
+                    </div>
+                    <textarea id="ta-sabah" placeholder="Pazartesi;Haşlanmış Yumurta;Beyaz Peynir:40"></textarea>
+                    <div class="actions">
+                        <button class="btn orange" data-act="girisUygula" data-o="Sabah" data-mod="yaz">Uygula</button>
+                        <button class="btn ghost" data-act="girisUygula" data-o="Sabah" data-mod="ekle">Mevcutlara ekle</button>
+                        <button class="btn red" data-act="ogunSifirla" data-o="Sabah">Sabahları Temizle</button>
+                    </div>
+                    <div class="prev-title">MEVCUT SABAH PLANI</div><div id="on-sabah"></div>
+                </div>
+                <div class="card">
+                    <h2 class="aksam">🌙 Akşam Menüsü</h2>
+                    <div class="hint">Her satır bir gün. Yalnızca akşam veya her iki öğüne uygun yemekler kabul edilir.<br>
+                        <code>Mercimek Çorbası:250;Şehriyeli Pirinç Pilavı:150;Ayran:200</code>
+                    </div>
+                    <textarea id="ta-aksam" placeholder="Pazartesi;Mercimek Çorbası:250;Yoğurtlu Makarna:200"></textarea>
+                    <div class="actions">
+                        <button class="btn orange" data-act="girisUygula" data-o="Akşam" data-mod="yaz">Uygula</button>
+                        <button class="btn ghost" data-act="girisUygula" data-o="Akşam" data-mod="ekle">Mevcutlara ekle</button>
+                        <button class="btn red" data-act="ogunSifirla" data-o="Akşam">Akşamları Temizle</button>
+                    </div>
+                    <div class="prev-title">MEVCUT AKŞAM PLANI</div><div id="on-aksam"></div>
+                </div>
+            </div>
+        </section>
+        <section class="view" id="v-plan"><div class="days" id="gunler"></div></section>
+        <section class="view" id="v-katalog">
+            <div class="toolbar"><div><h2>Yemek Kataloğu</h2>
+                <small>Malzemeler porsiyon başına tahminidir; tariflerinize göre düzenleyin.</small></div>
+                <button class="btn" data-act="yeniYemek">+ Yeni Yemek</button>
+            </div>
+            <div class="dishes" id="katalogGrid"></div>
+        </section>
+        <section class="view" id="v-liste">
+            <div class="toolbar"><div><h2 id="listeBaslik"></h2><small id="listeAlt"></small></div>
+                <button class="btn green" data-act="listeCsv">CSV İndir</button>
+            </div>
+            <div class="list-grid">
+                <div class="card"><h3>Yemek Gramajları</h3><div class="tbl"><table>
+                    <thead><tr><th>Yemek</th><th class="num">Porsiyon</th><th class="num">Servis</th>
+                        <th class="num">Kişi Başı</th><th class="num">Toplam</th></tr></thead>
+                    <tbody id="gramTablo"></tbody>
+                </table></div></div>
+                <div class="card"><h3>Malzeme Listesi</h3>
+                    <p class="note">Tarifler tahminidir. Sipariş öncesinde çiğ ürün miktarlarını, fireyi ve tariflerinizi kontrol edin.</p>
+                    <div class="tbl"><table><thead><tr><th>Malzeme</th><th class="num">Kişi Başı</th>
+                        <th class="num">Toplam</th></tr></thead><tbody id="liste"></tbody></table></div>
+                </div>
+            </div>
+        </section>
+        <section class="view" id="v-veri">
+            <div class="grid-cards">
+                <div class="card"><h3>Tema</h3><div class="tema-list" id="temaList"></div></div>
+                <div class="card"><h3>Kayıt</h3><p class="muted">Veriler bu tarayıcıda saklanır. Ctrl+S ile de kaydedebilirsin.</p>
+                    <div class="actions"><button class="btn green" data-act="kaydet">Şimdi Kaydet</button></div>
+                    <p class="muted" id="veriOzet"></p>
+                </div>
+                <div class="card"><h3>CSV İşlemleri</h3>
+                    <p class="muted">Plan biçimi: Gün;Öğün;Yemek;Gram</p>
+                    <div class="actions"><button class="btn" data-act="planCsv">Planı İndir</button>
+                        <button class="btn ghost" data-act="csvAc">CSV Yükle</button></div>
+                </div>
+                <div class="card"><h3>Sıfırlama</h3><p class="note">İşlemler geri alınamaz.</p>
+                    <div class="actions">
+                        <button class="btn red" data-act="planSifirla">Aktif Planı Sıfırla</button>
+                        <button class="btn ghost" data-act="kataloguSifirla">Kataloğu Sıfırla</button>
+                        <button class="btn red" data-act="hepsiniSifirla">Tüm Verileri Sıfırla</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+<div class="overlay" id="pickModal"><div class="modal">
+    <div class="modal-head"><h2 id="pickBaslik"></h2><button class="x" data-act="kapat" data-m="pickModal">✕</button></div>
+    <input id="pickAra" placeholder="Yemek ara..."><div class="pick-list" id="pickList"></div>
+    <button class="btn" data-act="kapat" data-m="pickModal">Tamam</button>
+</div></div>
+<div class="overlay" id="dishModal"><div class="modal">
+    <div class="modal-head"><h2 id="dishBaslik"></h2><button class="x" data-act="kapat" data-m="dishModal">✕</button></div>
+    <div class="field"><label>YEMEK ADI</label><input id="dAd"></div>
+    <div class="pair">
+        <div class="field"><label>ÖĞÜN</label><select id="dOgun">
+            <option>Sabah</option><option>Akşam</option><option>Her ikisi</option>
+        </select></div>
+        <div class="field"><label>VARSAYILAN MİKTAR</label>
+            <div class="pair"><input id="dGr" type="number" min="0" step="any" placeholder="0 = adet">
+                <select id="dGu"><option value="g">g</option><option value="ml">ml</option></select></div>
+        </div>
+    </div>
+    <div class="field"><label>PORSİYON BAŞI MALZEMELER</label><div class="rows" id="dRows"></div>
+        <button class="btn ghost" data-act="satirEkle">+ Malzeme</button>
+    </div>
+    <div class="actions"><button class="btn ghost" data-act="kapat" data-m="dishModal">Vazgeç</button>
+        <button class="btn green" data-act="dishKaydet">Kaydet</button></div>
+</div></div>
+<div class="overlay" id="weekModal"><div class="modal">
+    <div class="modal-head"><h2>Yeni Hafta</h2><button class="x" data-act="kapat" data-m="weekModal">✕</button></div>
+    <div class="field"><label>HAFTA ADI</label><input id="wAd" placeholder="Örn. 21–27 Aralık 2026"></div>
+    <div class="field"><label>BAŞLANGIÇ TARİHİ</label><input id="wTarih" type="date"></div>
+    <div class="actions"><button class="btn green" data-act="haftaOlustur">Oluştur</button></div>
+</div></div>
+<input type="file" id="csvFile" accept=".csv,.txt" hidden>
+<div id="toast"></div>
+<script>
+    "use strict";
+    const $ = id => document.getElementById(id);
+    const GUNLER = ["Pazartesi","Salı","Çarşamba","Perşembe","Cuma","Cumartesi","Pazar"];
+    const OGUNLER = ["Sabah","Akşam"];
+    const PAL = ["#f59e0b","#22c55e","#38bdf8","#a855f7","#ef4444","#84cc16","#f472b6","#14b8a6"];
+    const KEY = "topluBeslenme.v5";
+    const HAZIR_AD = "14–20 Aralık 2026";
+    const TEMALAR = [
+        ["koyu","Gece Mavisi"],["acik","Açık"],["okyanus","Okyanus"],
+        ["orman","Orman"],["gunbatimi","Gün Batımı"]
+    ];
+    const T = (o,gr,gu,m) => ({o,gr,gu,m});
+    const TARIFLER = {
+        "Haşlanmış Yumurta":T("Sabah",0,"adet",[["Yumurta",1,"adet"]]),
+        "Sade Omlet":T("Sabah",0,"adet",[["Yumurta",1,"adet"],["Tereyağı",5]]),
+        "Peynirli Omlet":T("Sabah",0,"adet",[["Yumurta",1,"adet"],["Beyaz Peynir",30]]),
+        "Sucuklu Omlet":T("Sabah",0,"adet",[["Yumurta",1,"adet"],["Sucuk",25]]),
+        "Mevsim Sebzeleri Söğüş":T("Sabah",100,"g",[["Domates",50],["Salatalık",30],["Biber",20]]),
+        "Patates Kızartması":T("Sabah",150,"g",[["Patates",150],["Ayçiçek Yağı",30,"ml"]]),
+        "Patates Salatası":T("Sabah",150,"g",[["Patates",150],["Zeytinyağı",5,"ml"]]),
+        "Karışık Kızartma":T("Sabah",100,"g",[["Patates",100],["Kabak",50]]),
+        "Sosis Kızartma":T("Sabah",100,"g",[["Sosis",100]]),
+        "Sucuk Kızartma":T("Sabah",100,"g",[["Sucuk",100]]),
+        "Sade Poğaça+Reçel":T("Sabah",0,"adet",[["Poğaça",1,"adet"],["Reçel",20]]),
+        "Su Böreği":T("Sabah",120,"g",[["Yufka",120],["Beyaz Peynir",20]]),
+        "Peynirli+Ispanaklı Börek":T("Sabah",120,"g",[["Yufka",120],["Beyaz Peynir",40],["Ispanak",40]]),
+        "Pişi+Domates-Salatalık":T("Sabah",120,"g",[["Un",120],["Domates",60],["Salatalık",40]]),
+        "Simit":T("Sabah",0,"adet",[["Simit",1,"adet"]]),
+        "Kruvasan":T("Sabah",60,"g",[["Kruvasan",60]]),
+        "Kaşar Peyniri":T("Sabah",40,"g",[["Kaşar Peyniri",40]]),
+        "Beyaz Peynir":T("Sabah",40,"g",[["Beyaz Peynir",40]]),
+        "Ezine Peyniri":T("Sabah",40,"g",[["Ezine Peyniri",40]]),
+        "Labne Peyniri":T("Sabah",20,"g",[["Labne",20]]),
+        "Siyah/Yeşil Zeytin":T("Sabah",30,"g",[["Zeytin",30]]),
+        "Çay/Bitki Çayı":T("Sabah",0,"adet",[["Çay",1,"adet"]]),
+        "Çeyrek Ekmek":T("Her ikisi",0,"adet",[["Çeyrek Ekmek",1,"adet"]]),
+        "Su 500 ml":T("Her ikisi",500,"ml",[["Su",500,"ml"]]),
+        "Kaşarlı Domates Çorbası":T("Akşam",250,"g",[["Domates",120],["Kaşar Peyniri",30],["Un",15],["Tereyağı",10]]),
+        "Tavuklu Tantuni+Patlıcan Yemeği":T("Akşam",100,"g",[["Tavuk göğsü",100],["Lavaş",60],["Patlıcan",200]]),
+        "Yoğurtlu Makarna":T("Akşam",200,"g",[["Makarna",150],["Yoğurt",50]]),
+        "Akdeniz Salatası":T("Akşam",100,"g",[["Marul",40],["Domates",30],["Salatalık",30]]),
+        "Mercimek Çorbası":T("Akşam",250,"g",[["Kırmızı mercimek",60],["Soğan",30],["Havuç",30],["Zeytinyağı",10,"ml"]]),
+        "Patatesli Lazanya+Barbunya Yemeği":T("Akşam",200,"g",[["Patates",60],["Barbunya",150],["Soğan",20],["Zeytinyağı",10,"ml"]]),
+        "Şehriyeli Pirinç Pilavı":T("Akşam",150,"g",[["Pirinç",60],["Şehriye",20],["Tereyağı",10]]),
+        "Acılı Ezme/Babagannuş/Haydari":T("Akşam",100,"g",[["Domates",50],["Patlıcan",30],["Yoğurt",20]]),
+        "Şehriye Çorbası":T("Akşam",250,"g",[["Şehriye",20],["Tereyağı",10],["Soğan",15]]),
+        "Köri Soslu Tavuk Karnabahar+Yoğurt":T("Akşam",100,"g",[["Tavuk göğsü",100],["Karnabahar",120],["Yoğurt",80]]),
+        "Fırın Makarna":T("Akşam",200,"g",[["Makarna",150],["Kaşar Peyniri",30],["Süt",100,"ml"]]),
+        "Tahinli Cevizli Kabak Tatlısı":T("Akşam",150,"g",[["Kabak",120],["Tahin",20],["Ceviz",15],["Şeker",20]]),
+        "Ezogelin Çorbası":T("Akşam",250,"g",[["Kırmızı mercimek",50],["Bulgur",20],["Soğan",20],["Tereyağı",5]]),
+        "Adana Kebap+Taze Fasulye":T("Akşam",90,"g",[["Kıyma",90],["Lavaş",60],["Soğan",20],["Taze fasulye",200]]),
+        "Ayran":T("Akşam",200,"ml",[["Ayran",200,"ml"]]),
+        "Tarhana Çorbası":T("Akşam",250,"g",[["Tarhana",40],["Domates",30],["Tereyağı",5]]),
+        "Kuru Fasulye Yemeği":T("Akşam",200,"g",[["Kuru fasulye",80],["Soğan",30],["Domates",40],["Zeytinyağı",10,"ml"]]),
+        "Şehriyeli Bulgur Pilavı":T("Akşam",200,"g",[["Bulgur",60],["Şehriye",20],["Tereyağı",10]]),
+        "Kıbrıs Tatlısı":T("Akşam",120,"g",[["Un",25],["Şeker",30],["Süt",150,"ml"],["Tereyağı",10]]),
+        "Turşu":T("Akşam",80,"g",[["Turşu",80]]),
+        "Tavuk Çorbası":T("Akşam",250,"g",[["Tavuk göğsü",40],["Havuç",20],["Şehriye",15]]),
+        "Şinitzel+Patates Salatası":T("Akşam",100,"g",[["Tavuk göğsü",100],["Galeta unu",20],["Patates",200],["Yumurta",1,"adet"]]),
+        "Mantarlı Patates Yemeği":T("Akşam",90,"g",[["Dana eti",90],["Mantar",60],["Patates",200],["Soğan",20]])
+    };
+    const HAZIR_SABAH = [
+        ["Haşlanmış Yumurta","Mevsim Sebzeleri Söğüş","Sade Poğaça+Reçel","Kaşar Peyniri"],
+        ["Sade Omlet","Patates Kızartması","Su Böreği","Beyaz Peynir"],
+        ["Haşlanmış Yumurta","Sosis Kızartma","Simit","Ezine Peyniri"],
+        ["Peynirli Omlet","Patates Salatası","Labne Peyniri"],
+        ["Haşlanmış Yumurta","Karışık Kızartma","Kruvasan","Beyaz Peynir"],
+        ["Sucuklu Omlet","Sucuk Kızartma","Peynirli+Ispanaklı Börek","Kaşar Peyniri"],
+        ["Haşlanmış Yumurta","Patates Kızartması","Pişi+Domates-Salatalık","Beyaz Peynir"]
+    ].map(a=>[...a,"Siyah/Yeşil Zeytin","Çeyrek Ekmek","Su 500 ml","Çay/Bitki Çayı"]);
+    const HAZIR_AKSAM = [
+        ["Kaşarlı Domates Çorbası","Tavuklu Tantuni+Patlıcan Yemeği","Yoğurtlu Makarna","Akdeniz Salatası"],
+        ["Mercimek Çorbası","Patatesli Lazanya+Barbunya Yemeği","Şehriyeli Pirinç Pilavı","Acılı Ezme/Babagannuş/Haydari"],
+        ["Şehriye Çorbası","Köri Soslu Tavuk Karnabahar+Yoğurt","Fırın Makarna","Tahinli Cevizli Kabak Tatlısı"],
+        ["Ezogelin Çorbası","Adana Kebap+Taze Fasulye","Şehriyeli Pirinç Pilavı","Ayran"],
+        ["Tarhana Çorbası","Kuru Fasulye Yemeği","Şehriyeli Bulgur Pilavı","Kıbrıs Tatlısı","Turşu"],
+        ["Tavuk Çorbası","Şinitzel+Patates Salatası","Şehriyeli Bulgur Pilavı","Acılı Ezme/Babagannuş/Haydari","Turşu"],
+        ["Şehriye Çorbası","Mantarlı Patates Yemeği","Şehriyeli Bulgur Pilavı","Ayran"]
+    ].map(a=>[...a,"Çeyrek Ekmek","Su 500 ml"]);
+
+    const h = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const low = s => String(s).toLocaleLowerCase("tr");
+    const tr = (a,b)=>a.localeCompare(b,"tr");
+    const oid = o=>o==="Sabah"?"sabah":"aksam";
+    const bosPlan = ()=>Object.fromEntries(GUNLER.map(g=>[g,{Sabah:[],Akşam:[]}]));
+    const id = ()=>"h"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+    const m = (ad="",miktar="",birim="g")=>({ad,miktar,birim});
+    let state,dirty=false,duzenlenen=null,secim=null,toastZamani;
+    const P = ()=>state.haftalar[state.aktif].plan;
+    function fmt(v,b) {
+        if(b==="g" && v>=1000) return (v/1000).toLocaleString("tr-TR",{maximumFractionDigits:3})+" kg";
+        if(b==="ml" && v>=1000) return (v/1000).toLocaleString("tr-TR",{maximumFractionDigits:3})+" L";
+        return v.toLocaleString("tr-TR",{maximumFractionDigits:2})+" "+b;
+    }
+    function katalogVarsayilan() {
+        return Object.fromEntries(Object.entries(TARIFLER).map(([ad,t],i)=>[ad,{
+            o:t.o,gr:t.gr,gu:t.gu,renk:PAL[i%PAL.length],
+            malzeme:t.m.map(([a,q,b])=>m(a,q,b||"g"))
+        }]));
+    }
+    function uygun(ad,o) {
+        const d=state.katalog[ad];
+        return !!d && (d.o===o || d.o==="Her ikisi");
+    }
+    function bul(ad) {
+        return Object.keys(state.katalog).find(a=>low(a)===low(ad.trim()))||null;
+    }
+    function ayris(s) {
+        const match=s.trim().match(/^(.*):\s*(\d+(?:[.,]\d+)?)$/);
+        return match?{ad:match[1].trim(),gr:Number(match[2].replace(",","."))}:{ad:s.trim(),gr:null};
+    }
+    function hazirEkle() {
+        const eski=Object.entries(state.haftalar).find(([,w])=>w.ad===HAZIR_AD);
+        if(eski){state.aktif=eski[0];return;}
+        const plan=bosPlan();
+        GUNLER.forEach((g,i)=>{
+            [["Sabah",HAZIR_SABAH],["Akşam",HAZIR_AKSAM]].forEach(([o,l])=>{
+                plan[g][o]=l[i].filter(a=>uygun(a,o)).map(ad=>({ad,gr:null}));
+            });
+        });
+        const k=id();
+        state.haftalar[k]={ad:HAZIR_AD,baslangic:"2026-12-14",plan};
+        state.aktif=k;
+    }
+    function varsayilan() {
+        state={katalog:katalogVarsayilan(),haftalar:{},aktif:null,kisi:1,tema:"koyu",kayit:null};
+        hazirEkle();
+    }
+    function yukle() {
+        try {
+            const s=JSON.parse(localStorage.getItem(KEY));
+            if(s && s.katalog && s.haftalar && Object.keys(s.haftalar).length) state=s;
+        } catch(e) {}
+        if(!state) varsayilan();
+        if(!state.haftalar[state.aktif]) state.aktif=Object.keys(state.haftalar)[0];
+        state.kisi=Math.max(1,Math.min(99999,parseInt(state.kisi)||1));
+        if(!TEMALAR.some(t=>t[0]===state.tema)) state.tema="koyu";
+    }
+    function kaydet() {
+        try {
+            const tarih=new Date().toLocaleString("tr-TR");
+            localStorage.setItem(KEY,JSON.stringify({...state,kayit:tarih}));
+            state.kayit=tarih;dirty=false;render();toast("Kaydedildi ✓");
+        } catch(e){toast("Kayıt yapılamadı. Tarayıcı depolamasını kontrol edin.");}
+    }
+    function toast(msg) {
+        $("toast").textContent=msg;$("toast").classList.add("show");
+        clearTimeout(toastZamani);
+        toastZamani=setTimeout(()=>$("toast").classList.remove("show"),4000);
+    }
+    function hesapla() {
+        const mal=new Map(), yemek=new Map(), cesit=new Set();
+        let ogun=0,servis=0,dolu=0,gramKisi=0;
+        GUNLER.forEach(g=>{
+            let gunDolu=false;
+            OGUNLER.forEach(o=>{
+                const liste=P()[g][o];
+                if(liste.length){ogun++;gunDolu=true;}
+                liste.forEach(e=>{
+                    const d=state.katalog[e.ad];
+                    if(!d)return;
+                    servis++;cesit.add(e.ad);
+                    const gr=e.gr??d.gr;
+                    const f=d.gr>0?gr/d.gr:1;
+                    if(!yemek.has(e.ad))yemek.set(e.ad,{adet:0,toplam:0,gu:d.gu,porsiyon:d.gr});
+                    const y=yemek.get(e.ad);y.adet++;y.toplam+=d.gu==="adet"?1:gr;
+                    if(d.gu==="g")gramKisi+=gr;
+                    d.malzeme.forEach(x=>{
+                        const key=low(x.ad.trim())+"|"+x.birim;
+                        if(!mal.has(key))mal.set(key,{ad:x.ad,birim:x.birim,miktar:0});
+                        mal.get(key).miktar+=x.miktar*f;
+                    });
+                });
+            });
+            if(gunDolu)dolu++;
+        });
+        return {mal:[...mal.values()].sort((a,b)=>tr(a.ad,b.ad)),yemek,cesit:cesit.size,ogun,servis,dolu,gramKisi};
+    }
+    const BASLIKLAR={ana:"Ana",hafta:"Haftalar",giris:"Menü Girişi",plan:"Haftalık Plan",katalog:"Yemek Kataloğu",liste:"Alışveriş Listesi",veri:"Veri Yönetimi"};
+    function git(v) {
+        document.querySelectorAll(".view").forEach(x=>x.classList.toggle("active",x.id==="v-"+v));
+        document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.nav===v));
+        $("baslik").textContent=BASLIKLAR[v];window.scrollTo(0,0);
+    }
+    function durum() {
+        $("durumRozet").textContent=dirty?"● Kaydedilmemiş":"✓ Hazır";
+        $("durumRozet").className="badge "+(dirty?"warn":"ok");
+        $("sonKayit").textContent=state.kayit?"Son kayıt: "+state.kayit:"Henüz kaydedilmedi";
+    }
+    function degisti(){dirty=true;render();}
+    function render() {
+        document.documentElement.dataset.theme=state.tema;
+        $("haftaSec").innerHTML=Object.entries(state.haftalar)
+            .sort((a,b)=>a[1].baslangic.localeCompare(b[1].baslangic))
+            .map(([k,w])=>`<option value="${h(k)}" ${k===state.aktif?"selected":""}>${h(w.ad)}</option>`).join("");
+        const a=hesapla();
+        $("sKisi").textContent=state.kisi;
+        $("sGun").textContent=a.dolu;$("sOgun").textContent=a.ogun;
+        $("sCesit").textContent=a.cesit;$("sGram").textContent=fmt(a.gramKisi*state.kisi,"g");
+        $("haftaOzet").innerHTML=GUNLER.map(g=>`<button class="week-mini" data-nav="plan">
+        <b>${g}</b><small class="sabah">${P()[g].Sabah.length} sabah</small>
+        <small class="aksam">${P()[g].Akşam.length} akşam</small></button>`).join("");
+        $("haftaListe").innerHTML=Object.entries(state.haftalar).map(([k,w])=>{
+            const n=GUNLER.reduce((s,g)=>s+w.plan[g].Sabah.length+w.plan[g].Akşam.length,0);
+            return `<div class="week-card ${k===state.aktif?"aktif":""}"><h3>${h(w.ad)}</h3>
+        <small>${h(w.baslangic)} · ${n} yemek servisi</small><div class="actions">
+        <button class="mini" data-act="haftaAc" data-id="${h(k)}">Aç</button>
+        <button class="mini" data-act="haftaSil" data-id="${h(k)}" ${Object.keys(state.haftalar).length<2?"disabled":""}>Sil</button></div></div>`;
+        }).join("");
+        OGUNLER.forEach(o=>{
+            $("on-"+oid(o)).innerHTML=GUNLER.map(g=>`<div class="prev-row"><b>${g}</b><span>${
+                P()[g][o].map(e=>h(e.ad)+(e.gr!=null?" ("+e.gr+" "+h(state.katalog[e.ad]?.gu||"g")+")":"")).join(" · ")||"—"
+            }</span></div>`).join("");
+        });
+        $("gunler").innerHTML=GUNLER.map(g=>`<div class="day">
+        <div class="day-head"><h3>${g}</h3><button class="mini" data-act="gunTemizle" data-g="${g}">Temizle</button></div>
+        ${OGUNLER.map(o=>`<div class="slot"><div class="slot-head"><span class="${oid(o)}">${o.toLocaleUpperCase("tr")}</span>
+        <small>${P()[g][o].length} çeşit</small></div><div class="chips">
+        ${P()[g][o].map((e,i)=>{
+            const d=state.katalog[e.ad],gr=e.gr??d?.gr;
+            return `<span class="chip">${h(e.ad)} ${gr?`<small>${gr} ${h(d?.gu||"g")}</small>`:""}
+            <button data-act="gramDuzenle" data-g="${g}" data-o="${o}" data-i="${i}" title="Gramajı düzenle">✎</button>
+            <button data-act="chipSil" data-g="${g}" data-o="${o}" data-i="${i}">✕</button></span>`;
+        }).join("")}
+        <button class="add" data-act="ekle" data-g="${g}" data-o="${o}">+ Ekle</button>
+        </div></div>`).join("")}</div>`).join("");
+        $("katalogGrid").innerHTML=Object.keys(state.katalog).sort(tr).map(ad=>{
+            const d=state.katalog[ad];
+            return `<div class="dish" style="--c:${h(d.renk||PAL[0])}">
+        <div class="dish-top"><h3>${h(ad)}</h3><span class="tag">${h(d.o)}</span></div>
+        <small>${d.gr?fmt(d.gr,d.gu):"Adet bazlı"}</small>
+        <ul>${d.malzeme.map(x=>`<li><span>${h(x.ad)}</span><b>${fmt(x.miktar,x.birim)}</b></li>`).join("")}</ul>
+        <div class="actions"><button class="mini" data-act="dzn" data-ad="${h(ad)}">Düzenle</button>
+        <button class="mini" data-act="yemekSil" data-ad="${h(ad)}">Sil</button></div></div>`;
+        }).join("");
+        const k=state.kisi;
+        $("listeBaslik").textContent=k+" kişi için haftalık liste";
+        $("listeAlt").textContent=state.haftalar[state.aktif].ad+" · "+a.ogun+" öğün · "+a.servis+" yemek servisi";
+        $("gramTablo").innerHTML=[...a.yemek.entries()].sort((x,y)=>tr(x[0],y[0])).map(([ad,y])=>`
+        <tr><td>${h(ad)}</td><td class="num">${y.gu==="adet"?"—":fmt(y.porsiyon,y.gu)}</td>
+        <td class="num">${y.adet}×</td><td class="num">${fmt(y.toplam,y.gu)}</td>
+        <td class="num total">${fmt(y.toplam*k,y.gu)}</td></tr>`).join("")||'<tr><td colspan="5" class="empty">Plan boş.</td></tr>';
+        $("liste").innerHTML=a.mal.map(x=>`<tr><td>${h(x.ad)}</td>
+        <td class="num">${fmt(x.miktar,x.birim)}</td><td class="num total">${fmt(x.miktar*k,x.birim)}</td></tr>`).join("")
+            ||'<tr><td colspan="3" class="empty">Plan boş.</td></tr>';
+        $("temaList").innerHTML=TEMALAR.map(([t,ad])=>`<button class="mini tema-btn ${state.tema===t?"on":""}"
+        data-act="tema" data-t="${t}">${ad}</button>`).join("");
+        $("veriOzet").textContent=Object.keys(state.katalog).length+" yemek · "+Object.keys(state.haftalar).length+" hafta";
+        durum();
+    }
+    function kisiSenkron(){$("kisiInput").value=state.kisi;}
+    function kapat(id){$(id).classList.remove("open");}
+    function openPick(g,o) {
+        secim={g,o};$("pickBaslik").textContent=g+" · "+o;
+        $("pickAra").value="";pickListele();$("pickModal").classList.add("open");
+    }
+    function pickListele() {
+        const q=low($("pickAra").value.trim());
+        const list=Object.keys(state.katalog).filter(a=>uygun(a,secim.o)&&low(a).includes(q)).sort(tr);
+        $("pickList").innerHTML=list.map(ad=>`<button class="pick" data-act="pick" data-ad="${h(ad)}">
+        ${h(ad)} · ${state.katalog[ad].gr?fmt(state.katalog[ad].gr,state.katalog[ad].gu):"adet"}</button>`).join("")
+            ||'<div class="empty">Uygun yemek bulunamadı.</div>';
+    }
+    function girisUygula(o,mod) {
+        const alan=$("ta-"+oid(o));
+        if(!alan.value.trim())return toast("Önce menüyü yazın.");
+        const sonuc={},hatalar=[];
+        let sira=0;
+        alan.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).forEach(line=>{
+            const p=line.split(";").map(x=>x.trim()).filter(Boolean);
+            if(!p.length)return;
+            const idx=GUNLER.findIndex(g=>low(g)===low(p[0]));
+            const g=idx>=0?GUNLER[idx]:GUNLER[sira];
+            if(idx>=0){p.shift();sira=idx+1;}else sira++;
+            if(!g){hatalar.push("7 günden fazla satır");return;}
+            const items=[];
+            p.forEach(s=>{
+                const e=ayris(s),ad=bul(e.ad);
+                if(!ad || !uygun(ad,o)){hatalar.push(e.ad);return;}
+                if(e.gr!==null && (e.gr<=0 || state.katalog[ad].gu==="adet")){
+                    hatalar.push(ad+" (gramaj uygun değil)");return;
+                }
+                items.push({ad,gr:e.gr});
+            });
+            if(items.length)sonuc[g]=[...(sonuc[g]||[]),...items];
+        });
+        if(!Object.keys(sonuc).length)return toast("Geçerli yemek bulunamadı. Kataloğu kontrol edin.");
+        if(hatalar.length && !confirm("Bazı yemekler bulunamadı veya uygun değil:\n"+hatalar.join(", ")+"\nGeçerli yemekler uygulansın mı?"))return;
+        Object.entries(sonuc).forEach(([g,l])=>P()[g][o]=mod==="yaz"?l:[...P()[g][o],...l]);
+        alan.value="";degisti();toast(o+" menüsü güncellendi.");
+    }
+    function openDish(ad=null) {
+        duzenlenen=ad;const d=ad?state.katalog[ad]:null;
+        $("dishBaslik").textContent=ad?"Yemeği Düzenle":"Yeni Yemek";
+        $("dAd").value=ad||"";$("dOgun").value=d?.o||"Sabah";
+        $("dGr").value=d?.gr||"";$("dGu").value=d?.gu==="ml"?"ml":"g";
+        $("dRows").innerHTML="";
+        (d?d.malzeme:[m()]).forEach(satirEkle);
+        $("dishModal").classList.add("open");
+    }
+    function satirEkle(x=m()) {
+        const r=document.createElement("div");r.className="ing-row";
+        r.innerHTML=`<input class="ing-ad" placeholder="Malzeme" value="${h(x.ad)}">
+    <input class="ing-m" type="number" min="0" step="any" value="${h(x.miktar)}">
+    <select class="ing-b">${["g","ml","adet"].map(b=>`<option ${b===x.birim?"selected":""}>${b}</option>`).join("")}</select>
+    <button class="mini" type="button">✕</button>`;
+        r.querySelector("button").onclick=()=>r.remove();$("dRows").appendChild(r);
+    }
+    function dishKaydet() {
+        const ad=$("dAd").value.trim(),o=$("dOgun").value;
+        if(!ad)return toast("Yemek adı girin.");
+        const mevcut=bul(ad);
+        if(mevcut && mevcut!==duzenlenen)return toast("Bu isimde yemek var.");
+        const gr=Number($("dGr").value||0);
+        if(!Number.isFinite(gr)||gr<0)return toast("Geçerli miktar girin.");
+        const malzeme=[...$("dRows").querySelectorAll(".ing-row")].map(r=>m(
+            r.querySelector(".ing-ad").value.trim(),Number(r.querySelector(".ing-m").value),r.querySelector(".ing-b").value
+        )).filter(x=>x.ad&&Number.isFinite(x.miktar)&&x.miktar>0);
+        if(!malzeme.length)return toast("En az bir malzeme girin.");
+        const eski=duzenlenen?state.katalog[duzenlenen]:null;
+        const renk=eski?.renk||PAL[Object.keys(state.katalog).length%PAL.length];
+        if(duzenlenen && duzenlenen!==ad)delete state.katalog[duzenlenen];
+        state.katalog[ad]={o,gr,gu:gr?$("dGu").value:"adet",malzeme,renk};
+        Object.values(state.haftalar).forEach(w=>GUNLER.forEach(g=>OGUNLER.forEach(og=>{
+            w.plan[g][og]=w.plan[g][og].map(e=>e.ad===duzenlenen?{ad,gr:null}:e)
+                .filter(e=>uygun(e.ad,og));
+        })));
+        kapat("dishModal");degisti();toast("Yemek kaydedildi.");
+    }
+    function yemekSil(ad) {
+        if(!confirm(ad+" tüm haftalardan ve katalogdan silinsin mi?"))return;
+        delete state.katalog[ad];
+        Object.values(state.haftalar).forEach(w=>GUNLER.forEach(g=>OGUNLER.forEach(o=>{
+            w.plan[g][o]=w.plan[g][o].filter(e=>e.ad!==ad);
+        })));
+        degisti();toast("Yemek silindi.");
+    }
+    function pazartesi() {
+        const d=new Date();d.setDate(d.getDate()-(d.getDay()+6)%7);
+        return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+    }
+    function indir(ad,icerik) {
+        const blob=new Blob(["\uFEFF"+icerik],{type:"text/csv;charset=utf-8"});
+        const url=URL.createObjectURL(blob),a=document.createElement("a");
+        a.href=url;a.download=ad;document.body.appendChild(a);a.click();a.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
+    function csv(v){return '"'+String(v??"").replace(/"/g,'""')+'"';}
+    function planCsv() {
+        let s="Gün;Öğün;Yemek;Gram\n";
+        GUNLER.forEach(g=>OGUNLER.forEach(o=>P()[g][o].forEach(e=>{
+            s+=[g,o,e.ad,e.gr??""].map(csv).join(";")+"\n";
+        })));
+        indir("haftalik_plan.csv",s);toast("Plan indirildi.");
+    }
+    function listeCsv() {
+        const a=hesapla(),k=state.kisi;
+        if(!a.servis)return toast("Önce menü ekleyin.");
+        let s="Hafta;Kişi\n"+[state.haftalar[state.aktif].ad,k].map(csv).join(";")+"\n\n";
+        s+="Yemek;Porsiyon;Servis;Kişi Başı;Toplam\n";
+        a.yemek.forEach((y,ad)=>{
+            s+=[ad,fmt(y.porsiyon,y.gu),y.adet,fmt(y.toplam,y.gu),fmt(y.toplam*k,y.gu)].map(csv).join(";")+"\n";
+        });
+        s+="\nMalzeme;Kişi Başı;Toplam\n";
+        a.mal.forEach(x=>s+=[x.ad,fmt(x.miktar,x.birim),fmt(x.miktar*k,x.birim)].map(csv).join(";")+"\n");
+        indir("alisveris_listesi.csv",s);toast("Liste indirildi.");
+    }
+    function csvSatir(s) {
+        const a=[];let t="",q=false;
+        for(let i=0;i<s.length;i++){
+            const c=s[i];
+            if(c==='"'){
+                if(q&&s[i+1]==='"'){t+='"';i++;}else q=!q;
+            }else if(!q&&(c===";"||c===",")){a.push(t.trim());t="";}
+            else t+=c;
+        }
+        a.push(t.trim());return a;
+    }
+    $("csvFile").addEventListener("change",async e=>{
+        const f=e.target.files[0];e.target.value="";if(!f)return;
+        try {
+            const metin=(await f.text()).replace(/^\uFEFF/,"");
+            const yeni=bosPlan();let ok=0,atlanan=0;
+            metin.split(/\r?\n/).filter(x=>x.trim()).forEach(line=>{
+                const [g,o,y,gr]=csvSatir(line);
+                if(!g||!o||!y||low(g)==="gün")return;
+                const gun=GUNLER.find(x=>low(x)===low(g)),og=OGUNLER.find(x=>low(x)===low(o)),ad=bul(y);
+                if(!gun||!og||!ad||!uygun(ad,og)){atlanan++;return;}
+                const n=gr?Number(gr.replace(",",".")):null;
+                if(n!==null&&(!Number.isFinite(n)||n<=0||state.katalog[ad].gu==="adet")){atlanan++;return;}
+                yeni[gun][og].push({ad,gr:n});ok++;
+            });
+            if(!ok)return toast("Geçerli satır bulunamadı.");
+            if(!confirm(ok+" kayıt yüklenecek ve aktif plan değişecek. Devam edilsin mi?"))return;
+            state.haftalar[state.aktif].plan=yeni;degisti();
+            toast(ok+" kayıt yüklendi. Atlanan: "+atlanan);
+        }catch(err){toast("CSV okunamadı.");}
+    });
+    document.addEventListener("click",e=>{
+        const nav=e.target.closest("[data-nav]");
+        if(nav)return git(nav.dataset.nav);
+        if(e.target.classList.contains("overlay"))return kapat(e.target.id);
+        const b=e.target.closest("[data-act]");if(!b||b.disabled)return;
+        const d=b.dataset;
+        switch(d.act){
+            case "kaydet":return kaydet();
+            case "kapat":return kapat(d.m);
+            case "yeniHafta":
+                $("wAd").value="";$("wTarih").value=pazartesi();$("weekModal").classList.add("open");return;
+            case "haftaOlustur":{
+                const ad=$("wAd").value.trim(),t=$("wTarih").value;
+                if(!ad||!t)return toast("Hafta adı ve tarih girin.");
+                const k=id();state.haftalar[k]={ad,baslangic:t,plan:bosPlan()};state.aktif=k;
+                kapat("weekModal");degisti();return toast("Yeni hafta oluşturuldu.");
+            }
+            case "haftaAc":state.aktif=d.id;degisti();return toast("Hafta açıldı.");
+            case "haftaSil":
+                if(Object.keys(state.haftalar).length>1&&confirm("Hafta silinsin mi?")){
+                    delete state.haftalar[d.id];
+                    if(state.aktif===d.id)state.aktif=Object.keys(state.haftalar)[0];
+                    degisti();
+                }return;
+            case "hazir":hazirEkle();degisti();return toast("Hazır hafta açıldı.");
+            case "girisUygula":return girisUygula(d.o,d.mod);
+            case "ogunSifirla":
+                if(confirm("Aktif haftanın "+d.o+" menüsü temizlensin mi?")){
+                    GUNLER.forEach(g=>P()[g][d.o]=[]);degisti();
+                }return;
+            case "ekle":return openPick(d.g,d.o);
+            case "pick":
+                P()[secim.g][secim.o].push({ad:d.ad,gr:null});degisti();return toast(d.ad+" eklendi.");
+            case "chipSil":P()[d.g][d.o].splice(Number(d.i),1);return degisti();
+            case "gramDuzenle":{
+                const item=P()[d.g][d.o][Number(d.i)],k=state.katalog[item.ad];
+                if(k.gu==="adet")return toast("Bu yemek adet bazlıdır.");
+                const v=prompt("Kişi başı porsiyon ("+k.gu+"):",item.gr??k.gr);
+                if(v===null)return;
+                const n=Number(v.replace(",","."));
+                if(!Number.isFinite(n)||n<=0)return toast("Geçerli miktar girin.");
+                item.gr=n;return degisti();
+            }
+            case "gunTemizle":
+                if(confirm(d.g+" menüsü temizlensin mi?")){P()[d.g]={Sabah:[],Akşam:[]};degisti();}return;
+            case "yeniYemek":return openDish();
+            case "dzn":return openDish(d.ad);
+            case "satirEkle":return satirEkle();
+            case "dishKaydet":return dishKaydet();
+            case "yemekSil":return yemekSil(d.ad);
+            case "listeCsv":return listeCsv();
+            case "planCsv":return planCsv();
+            case "csvAc":return $("csvFile").click();
+            case "tema":state.tema=d.t;degisti();return kaydet();
+            case "planSifirla":
+                if(confirm("Aktif haftanın planı silinsin mi? Kişi sayısı ve katalog korunur.")){
+                    state.haftalar[state.aktif].plan=bosPlan();degisti();toast("Plan temizlendi.");
+                }return;
+            case "kataloguSifirla":
+                if(confirm("Katalog varsayılana dönecek. Özel yemekler planlardan da kaldırılacak. Devam?")){
+                    state.katalog=katalogVarsayilan();
+                    Object.values(state.haftalar).forEach(w=>GUNLER.forEach(g=>OGUNLER.forEach(o=>{
+                        w.plan[g][o]=w.plan[g][o].filter(e=>uygun(e.ad,o));
+                    })));
+                    degisti();
+                }return;
+            case "hepsiniSifirla":
+                if(confirm("Tüm veriler sıfırlansın mı?")){
+                    varsayilan();dirty=true;kisiSenkron();kaydet();git("ana");
+                }return;
+        }
+    });
+    $("kisiInput").addEventListener("input",e=>{
+        e.target.value=e.target.value.replace(/\D/g,"").slice(0,5);
+        const n=Number(e.target.value);
+        if(n>0){state.kisi=n;dirty=true;render();}
+    });
+    $("kisiInput").addEventListener("blur",kisiSenkron);
+    $("haftaSec").addEventListener("change",e=>{state.aktif=e.target.value;degisti();});
+    $("pickAra").addEventListener("input",pickListele);
+    $("girisBtn").addEventListener("click",()=>$("splash").classList.add("hide"));
+    document.addEventListener("keydown",e=>{
+        if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();kaydet();return;}
+        if(e.key==="Escape")document.querySelectorAll(".overlay.open").forEach(x=>kapat(x.id));
+        if(e.key==="Enter"&&!$("splash").classList.contains("hide"))$("splash").classList.add("hide");
+    });
+    window.addEventListener("beforeunload",e=>{if(dirty){e.preventDefault();e.returnValue="";}});
+    yukle();kisiSenkron();render();git("ana");
+</script>
+</body>
+</html>

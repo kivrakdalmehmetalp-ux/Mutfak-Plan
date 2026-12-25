@@ -1384,7 +1384,7 @@ function renderPlan() {
               const gr = e.gr != null ? e.gr : (d?.gr || 0);
               return `<span class="chip">
                 <i style="background:${d?.renk || "#888"}"></i>${h(e.ad)}
-                ${gr ? `<em>${gr} ${d?.gu || "g"}</em>` : ""}
+                ${gr && !(e.ad.includes(`${gr} ${d?.gu}`)) ? `<em>${gr} ${d?.gu || "g"}</em>` : ""}
                 <button data-act="chipSil" data-iso="${g.iso}" data-o="${o}" data-i="${i}" title="Kaldır">✕</button>
               </span>`;
             }).join("")}

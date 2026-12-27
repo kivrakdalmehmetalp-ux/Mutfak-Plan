@@ -420,6 +420,13 @@
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation:none !important; transition:none !important; }
         }
+        /* Katalog kart taşma düzeltmesi */
+        .dishes { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+        .dish { min-width:0; overflow:hidden; }
+        .dish-top { flex-wrap:wrap; }
+        .dish li { display:grid; grid-template-columns:1fr auto; gap:8px; }
+        .dish li span { min-width:0; overflow-wrap:anywhere; }
+        .dish li b { white-space:nowrap; }
     </style>
 </head>
 <body>
@@ -811,6 +818,7 @@
         "Ezogelin Çorbası":         T("Akşam", 250, "g", [["Kırmızı mercimek",50],["Bulgur",20],["Soğan",20],["Tereyağı",5]]),
         "Adana Kebap+Taze Fasulye": T("Akşam", 90, "g", [["Kıyma",90],["Lavaş",60],["Soğan",20],["Taze fasulye",200]]),
         "Ayran":                    T("Akşam", 200, "ml", [["Ayran",200,"ml"]]),
+        "Meyve Suyu": T("Akşam", 170, "ml", [["Meyve suyu", 170, "ml"]]),
         "Tarhana Çorbası":          T("Akşam", 250, "g", [["Tarhana",40],["Domates",30],["Tereyağı",5]]),
         "Kuru Fasulye Yemeği":      T("Akşam", 200, "g", [["Kuru fasulye",80],["Soğan",30],["Domates",40],["Zeytinyağı",10,"ml"]]),
         "Şehriyeli Bulgur Pilavı":  T("Akşam", 200, "g", [["Bulgur",60],["Şehriye",20],["Tereyağı",10]]),
@@ -1235,13 +1243,86 @@
     function gdYaz(iso) { return (W().plan[iso] = W().plan[iso] || bosGunObj()); }
 
     // ===================== Katalog =====================
+    // ===================== Katalog =====================
+    // Birleşik / yinelenen adlar. Her biri yeni yemek(ler)e ayrılır: [ad, varsayılan gram]
+    const BIRLESTIR = {
+        "Haşlanmış Yumurta+ Domates-Salatalık": [["Haşlanmış Yumurta"], ["Kahvaltılık Domates+Salatalık", 120]],
+        "Biber Dolma+ Yoğurt": [["Biber Dolma", 200], ["Yoğurt", 50]],
+        "Kaşarlı Ratatuy": [["Ratatuy", 200]],
+        "Acılı Ezme/ Babagannuş/ Pembe Sultan": [["Acılı Ezme/Babagannuş/Haydari", 100]],
+        "Ayran veya Meyve Suyu": [["Meyve Suyu", 170]],
+        "Adana Kebap+Taze Fasulye": [["Taze Fasulye", 200]],
+    };
+
+    // Harf ve rakam dışındaki her şeyi atar: boşluk, tire, nokta, parantez farkı yok sayılır
+    function anahtar(s) {
+        return trKucuk(String(s)).replace(/[^a-z0-9ığüşöç]/g, "");
+    }
+    function normAd(s) { return anahtar(s); }
+
+    // Tanımlı (birleştirilmemiş) yemeklerin anahtar → ad tablosu
+    const KANON = {};
+    Object.keys(TARIFLER).forEach(ad => { if (!BIRLESTIR[ad]) KANON[anahtar(ad)] = ad; });
+    function kanoniki(ad) { return KANON[anahtar(ad)] || null; }
+
+    // Bir servis adını gerçek katalog adlarına açar. Birleşik adları böler.
+    function genislet(ad, gr = null) {
+        if (BIRLESTIR[ad]) return BIRLESTIR[ad].flatMap(([a, g]) => genislet(a, g ?? null));
+        const k = kanoniki(ad);
+        return [{ ad: k || ad, gr }];
+    }
+
     function yemekOlustur(t, renk) {
         return { renk, o: t.o, gr: t.gr, gu: t.gu, malzeme: t.m.map(([a, q, b]) => m(a, q, b || "g")) };
     }
+
     function varsayilanKatalog() {
         const k = {};
-        Object.entries(TARIFLER).forEach(([ad, t], i) => k[ad] = yemekOlustur(t, PAL[i % PAL.length]));
+        Object.entries(TARIFLER).forEach(([ad, t], i) => {
+            if (!BIRLESTIR[ad]) k[ad] = yemekOlustur(t, PAL[i % PAL.length]);
+        });
         return k;
+    }
+
+    // Eski ve yinelenen kayıtları temizler, her yemeği tek kayıt yapar
+    function katalogYenidenKur() {
+        const eski = state.katalog || {};
+        const yeni = {};
+
+        // 1) Tanımlı yemekler: tek kayıt. Eski kayıttaki malzeme ve renk korunur.
+        Object.entries(TARIFLER).forEach(([ad, t], i) => {
+            if (BIRLESTIR[ad]) return;
+            const kayit = Object.entries(eski).find(([k]) => anahtar(k) === anahtar(ad));
+            const e = kayit ? kayit[1] : null;
+            yeni[ad] = {
+                renk: e?.renk || PAL[i % PAL.length],
+                o: t.o, gr: t.gr, gu: t.gu,
+                malzeme: e?.malzeme?.length ? e.malzeme : t.m.map(([a, q, b]) => m(a, q, b || "g")),
+            };
+        });
+
+        // 2) Kendi eklediğin yemekler korunur (tanımlı bir yemekle aynı değilse)
+        Object.entries(eski).forEach(([k, d]) => {
+            if (BIRLESTIR[k] || kanoniki(k) || yeni[k]) return;
+            yeni[k] = d;
+        });
+        state.katalog = yeni;
+
+        // 3) Plandaki servisler: adları çevir, birleşikleri ayır, aynı gün-öğünde tekrarı at
+        Object.values(state.haftalar || {}).forEach(w =>
+            Object.values(w.plan || {}).forEach(gd =>
+                OGUNLER.forEach(o => {
+                    if (!gd[o]) return;
+                    const gorulen = new Set();
+                    gd[o] = gd[o].flatMap(e => genislet(e.ad, e.gr ?? null))
+                        .filter(x => {
+                            if (!yeni[x.ad]) return false;
+                            const k = x.ad + "|" + (x.gr ?? "");
+                            if (gorulen.has(k)) return false;
+                            gorulen.add(k);
+                            return true;
+                        });
+                })));
     }
     function kataloguBul(ad) {
         if (state.katalog[ad]) return ad;
@@ -1272,10 +1353,9 @@
                 OGUNLER.forEach(o => { gd[o] = gd[o].map(e => fn(e, o)).filter(Boolean); })));
     }
     function hazirListe(liste = [], o) {
-        return liste.map(girisAyristir).map(e => {
-            const c = cozumle(e.ad, o);
-            return c.ad ? { ad: c.ad, gr: e.gr } : null;
-        }).filter(Boolean);
+        return liste.map(girisAyristir)
+            .flatMap(e => genislet(e.ad, e.gr))
+            .filter(x => uygun(x.ad, o));
     }
 
     // ===================== Hafta oluşturma =====================
@@ -1328,10 +1408,12 @@
             const s = JSON.parse(localStorage.getItem(KEY));
             if (s && s.katalog && s.haftalar && Object.keys(s.haftalar).length) state = s;
         } catch (e) {}
-        if (!state) { varsayilanState(); persist(); }
+        if (!state) varsayilanState();
+        katalogYenidenKur();
         if (!state.haftalar[state.aktif]) state.aktif = sirali()[0][0];
         state.kisi = state.kisi || 1;
         if (!TEMALAR.some(t => t.id === state.tema)) state.tema = "gunduz";
+        persist();
     }
     function persist() {
         try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
